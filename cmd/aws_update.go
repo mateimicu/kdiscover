@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 
 	"github.com/mateimicu/kdiscover/internal/aws"
@@ -25,6 +24,7 @@ func backupKubeConfig(kubeconfigPath string) (string, error) {
 			"kubeconfig-path": kubeconfigPath,
 			"err":             err.Error(),
 		}).Info("Can't generate backup file name ")
+		return "", err
 	}
 	err = copyFs(kubeconfigPath, bName)
 	if err != nil {
@@ -120,16 +120,20 @@ func generateBackupName(origin string) (string, error) {
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not a regular file", origin)
 	}
-	oName := path.Base(origin)
-	oDir := path.Dir(origin)
-	for {
-		if fileExists(path.Join(oDir, oName)) {
-			oName += ".bak"
-		} else {
-			break
+	const maxCandidates = 1000
+	base := origin + ".bak"
+	for i := 0; i < maxCandidates; i++ {
+		candidate := base
+		if i > 0 {
+			candidate = fmt.Sprintf("%s.%d", base, i)
+		}
+		if _, err := os.Lstat(candidate); os.IsNotExist(err) {
+			return candidate, nil
+		} else if err != nil {
+			return "", err
 		}
 	}
-	return path.Join(oDir, oName), nil
+	return "", fmt.Errorf("no free backup name after %d candidates for %s", maxCandidates, origin)
 }
 
 func fileExists(filename string) bool {

@@ -75,3 +75,26 @@ func Test_fileExistsFile(t *testing.T) {
 		t.Errorf("Return false on file %v", path)
 	}
 }
+
+func TestBackupKubeConfigWithExistingBackups(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "config")
+	for _, v := range []string{src, src + ".bak", src + ".bak.1"} {
+		if err := os.WriteFile(v, []byte(v), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := backupKubeConfig(src)
+	if err != nil || got != src+".bak.2" {
+		t.Fatalf("backup = %q, %v; want %q", got, err, src+".bak.2")
+	}
+	for _, v := range []string{src, src + ".bak", src + ".bak.1", got} {
+		b, err := os.ReadFile(v)
+		want := v
+		if v == got {
+			want = src
+		}
+		if err != nil || string(b) != want {
+			t.Fatalf("%s: got %q, %v; want %q", v, b, err, want)
+		}
+	}
+}
